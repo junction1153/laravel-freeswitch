@@ -542,6 +542,11 @@ class Update197
         try {
             $response = Http::timeout(30)->get($url);
 
+            if ($response->status() === 404 && ! File::exists($filePath)) {
+                echo "Skipping obsolete file {$fileName}: already absent locally.\n";
+                return true;
+            }
+
             if (! $response->successful()) {
                 echo "Error downloading {$fileName}. Status Code: {$response->status()}\n";
 
