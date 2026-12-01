@@ -25,7 +25,7 @@
                 </div>
                 <label v-if="mode === 'email' && canRemember" class="flex items-center gap-2 text-sm text-gray-700">
                     <input v-model="remember" type="checkbox" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-600" />
-                    {{ $t('Remember this device for 7 days') }}
+                    {{ $t('Remember this device for 30 days') }}
                 </label>
                 <button type="submit" :disabled="busy" class="w-full rounded-md bg-indigo-600 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50">
                     {{ $t('Verify') }}
