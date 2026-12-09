@@ -86,7 +86,7 @@ class EmailChallengeController extends Controller
             $user->updateAdvancedFields(function (UserAdvFields $fields) use ($token) {
                 $tokens = json_decode($fields->two_factor_cookies ?? '[]', true) ?: [];
                 $tokens[] = $token;
-                $fields->two_factor_cookies = json_encode(array_slice($tokens, -3));
+                $fields->two_factor_cookies = json_encode(array_slice($tokens, -6));
             });
             Cookie::queue('__TWO_FACTOR_EMAIL', $token, 90 * 24 * 60);
         }
