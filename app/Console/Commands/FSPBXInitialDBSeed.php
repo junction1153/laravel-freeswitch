@@ -15,6 +15,7 @@ use Database\Seeders\SipProfileDefaultsSeeder;
 use Database\Seeders\SwitchVariablesSeeder;
 use Database\Seeders\FreeswitchModulesSeeder;
 use Database\Seeders\MusicOnHoldSeeder;
+use Database\Seeders\RecommendedSettingsSeeder;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Models\Domain;
@@ -76,6 +77,11 @@ class FSPBXInitialDBSeed extends Command
 
         $catalog->seedDefaults($installSchema);
 
+        $this->info('Seeding recommended settings...');
+        if ($this->call('db:seed', ['--class' => RecommendedSettingsSeeder::class, '--force' => true]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
         // Step 2: Create the Admin Domain
         $domain = Domain::firstOrCreate(
             ['domain_name' => 'admin.localhost'],
@@ -83,9 +89,6 @@ class FSPBXInitialDBSeed extends Command
         );
 
         $this->info("Domain 'admin.localhost' created successfully.");
-
-        // Also finish provisioning a domain left by an interrupted install.
-        app(DialplanProvisioningService::class)->bootstrapForDomain($domain);
 
         // Step 4: Create or Update Superadmin User
         $username = "fspbx@fspbx.com";
@@ -167,7 +170,12 @@ class FSPBXInitialDBSeed extends Command
 
         // Step 8: Run Laravel Migrations
         $this->info("Running database migrations...");
-        Artisan::call('migrate', ['--force' => true]); // --force to prevent confirmation prompt
+        if ($this->call('migrate', ['--force' => true]) !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+        $dialplans = app(DialplanProvisioningService::class);
+        $dialplans->installShared($domain);
+        $dialplans->bootstrapForDomain($domain);
         $this->info("Database migrations completed successfully.");
 
         // Step 10: Run Recommended Settings Seeder
@@ -177,7 +185,10 @@ class FSPBXInitialDBSeed extends Command
 
         // Step 11: Create FS PBX menu
         $this->info("Creating FS PBX menu...");
-        Artisan::call('menu:create-fspbx');
+        if ($this->callSilent('menu:create-fspbx') !== self::SUCCESS) {
+            $this->error('Failed to create the FS PBX menu.');
+            return self::FAILURE;
+        }
         $this->info("Created FS PBX menu...");
 
         // Step 12: Run Provision Template seeder
@@ -196,11 +207,6 @@ class FSPBXInitialDBSeed extends Command
         Artisan::call('version:set', ['version' => config('version.release'), '--force' => true]);
         Artisan::call('config:cache');
         $this->info("App version is " . config('version.release') . ".");
-
-        // Step 18: Run Recommended Settings Seeder
-        $this->info("Seeding recommended settings...");
-        Artisan::call('db:seed', ['--class' => 'RecommendedSettingsSeeder', '--force' => true]);
-        $this->info("Recommended settings seeded successfully.");
 
         // Step 19: Run Device Vendor Seeder
         $this->info('Initializing device vendors and key functions...');
@@ -224,6 +230,8 @@ class FSPBXInitialDBSeed extends Command
         $this->updatePermissions();
         $this->restartFreeSwitch();
         $this->restartSupervisorJobs();
+        $this->info('Starting FS PBX SIP Firewall...');
+        (new Process(['bash', base_path('install/install-sip-firewall.sh')], timeout: 180))->mustRun();
 
         // Step 20: Display Installation Summary
         $this->displayCompletionMessage($username, $password);

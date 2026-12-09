@@ -145,8 +145,8 @@ if (!function_exists('getFusionPBXPreviousURL')) {
             $url = substr($previous_url, 0, strpos(url()->previous(), "ring_group_edit.php")) . "ring_groups.php";
         } elseif (str_contains($previous_url, '/app/devices/')) {
             $url = url('/devices');
-        } elseif (strpos($previous_url, "dialplan_edit.php")) {
-            $url = substr($previous_url, 0, strpos(url()->previous(), "dialplan_edit.php")) . "dialplans.php";
+        } elseif (str_contains($previous_url, '/app/dialplans/')) {
+            $url = url('/dialplans');
         } elseif (strpos($previous_url, "ivr_menu_edit.php")) {
             $url = substr($previous_url, 0, strpos(url()->previous(), "ivr_menu_edit.php")) . "ivr_menus.php";
         } elseif (str_contains($previous_url, '/app/voicemails/')) {
@@ -531,9 +531,7 @@ if (!function_exists('getDestinationByCategory')) {
                 break;
             case 'dialplans':
                 $rows = Dialplans::where('domain_uuid', Session::get('domain_uuid'))
-                    ->where('dialplan_enabled', 'true')
-                    ->where('dialplan_destination', 'true')
-                    ->where('dialplan_number', '<>', '')
+                    ->routingDestination()
                     ->orderBy('dialplan_name')
                     ->get();
                 break;
@@ -1940,6 +1938,7 @@ if (!function_exists('buildDestinationAction')) {
                     'line' => '1',
                     'speed_dial' => '2',
                     'park' => '8',
+                    'dtmf' => '10',
                     'blf', 'check_voicemail' => '3',
                     '' => '0',
                     default => $t,

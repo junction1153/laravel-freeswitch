@@ -69,11 +69,13 @@ use App\Console\Commands\Updates\Update213;
 use App\Console\Commands\Updates\Update220;
 use App\Console\Commands\Updates\Update222;
 use App\Console\Commands\Updates\Update225;
+use App\Console\Commands\Updates\Update232;
+use App\Console\Commands\Updates\Update233;
+use App\Console\Commands\Updates\Update234;
+use App\Console\Commands\Updates\Update235;
 use App\Console\Commands\Updates\Update0917;
 use App\Console\Commands\Updates\Update0918;
-use App\Console\Commands\Updates\Update0924;
 use App\Console\Commands\Updates\Update0925;
-use App\Console\Commands\Updates\Update0926;
 use App\Console\Commands\Updates\Update0940;
 use App\Console\Commands\Updates\Update0941;
 use App\Console\Commands\Updates\Update0942;
@@ -154,9 +156,7 @@ class UpdateApp extends Command
             '0.9.11' => Update097::class,
             '0.9.17' => Update0917::class,
             '0.9.18' => Update0918::class,
-            '0.9.24' => Update0924::class,
             '0.9.25' => Update0925::class,
-            '0.9.26' => Update0926::class,
             '0.9.40' => Update0940::class,
             '0.9.41' => Update0941::class,
             '0.9.42' => Update0942::class,
@@ -234,6 +234,10 @@ class UpdateApp extends Command
             '2.2.0' => Update220::class,
             '2.2.2' => Update222::class,
             '2.2.5' => Update225::class,
+            '2.3.2' => Update232::class,
+            '2.3.3' => Update233::class,
+            '2.3.4' => Update234::class,
+            '2.3.5' => Update235::class,
             // Add more versions as needed
         ];
 
@@ -243,7 +247,7 @@ class UpdateApp extends Command
             : [];
 
         foreach ($updateSteps as $version => $updateClass) {
-            if (version_compare($currentVersion, $version, '<')) {
+            if (version_compare($currentVersion, $version, '<') && version_compare($version, $downloadedVersion, '<=')) {
                 $this->info("Applying update steps for version $version...");
                 // Create instance of the class and call the apply() method
                 $updateInstance = app($updateClass);
@@ -304,6 +308,7 @@ class UpdateApp extends Command
         $this->info("Seeding Templates...");
         // Run prov:templates:seed in a subprocess too
         $this->executeCommand('php artisan prov:templates:seed --no-interaction', 300);
+        $this->executeCommand('php artisan dialplan:templates:seed --no-interaction', 300);
         $this->executeCommand('php artisan email:templates:seed --no-interaction', 300);
 
         // Create storage link

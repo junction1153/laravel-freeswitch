@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Updates;
 
+use App\Services\DialplanTemplateCatalog;
 use App\Models\FusionCache;
 use App\Models\GroupPermissions;
 use App\Models\MenuItem;
@@ -14,19 +15,7 @@ use Throwable;
 
 class Update197
 {
-    private const MENU_CLASS_URL = 'https://raw.githubusercontent.com/nemerald-voip/fusionpbx/master/resources/classes/menu.php';
-
-    private const MENU_CLASS_PATH = 'public/resources/classes/menu.php';
-
     private const PUBLIC_REPOSITORY_RAW_URL = 'https://raw.githubusercontent.com/nemerald-voip/fusionpbx/master/';
-
-    private const LEGACY_DASHBOARD_CALLER_FILES = [
-        'fusionpbx_index.php',
-        'resources/login.php',
-        'resources/check_auth.php',
-        'secure/index.php',
-        'core/default_settings/app_config.php',
-    ];
 
     private const LEGACY_GRANDSTREAM_WAVE_DIRECTORIES = [
         'app/gswave',
@@ -38,10 +27,6 @@ class Update197
         'core/upgrade/app_config.php',
         'core/upgrade/app_menu.php',
         'core/upgrade/index.php',
-    ];
-
-    private const LEGACY_EDITOR_MENU_FILES = [
-        'app/edit/app_menu.php',
     ];
 
     private const LEGACY_CALL_BROADCAST_PERMISSIONS = [
@@ -146,7 +131,6 @@ class Update197
 
     private const LEGACY_CLICK_TO_CALL_DIALPLAN_APP_UUID = '90c51470-dc31-11e3-9c1a-0800200c9a66';
 
-    private const LEGACY_CLICK_TO_CALL_DIALPLAN_TEMPLATE = 'app/dialplans/resources/switch/conf/dialplan/25_clear_sip_auto_answer.xml';
 
     private const LEGACY_PROVISION_EDITOR_MENU_ITEM_UUID = '57773542-a565-1a29-605d-6535da1a0870';
 
@@ -155,19 +139,7 @@ class Update197
     public function apply(): bool
     {
         try {
-            if (! $this->downloadAndReplaceFile(
-                self::MENU_CLASS_URL,
-                base_path(self::MENU_CLASS_PATH),
-                'menu.php'
-            )) {
-                return false;
-            }
-
-            if (! $this->replaceLegacyDashboardCallerFiles()) {
-                return false;
-            }
-
-            if (! $this->replaceLegacyEditorMenuFiles()) {
+            if (! $this->downloadAndReplaceFile('resources/check_auth.php')) {
                 return false;
             }
 
@@ -253,36 +225,6 @@ class Update197
             ->update(['domain_setting_value' => '/dashboard']);
 
         echo "Updated {$menuItemsUpdated} legacy Dashboard menu item(s), {$defaultSettingsUpdated} default login destination(s), and {$domainSettingsUpdated} account login destination(s).\n";
-    }
-
-    private function replaceLegacyDashboardCallerFiles(): bool
-    {
-        foreach (self::LEGACY_DASHBOARD_CALLER_FILES as $relativePath) {
-            if (! $this->downloadAndReplaceFile(
-                self::PUBLIC_REPOSITORY_RAW_URL.$relativePath,
-                public_path($relativePath),
-                $relativePath
-            )) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function replaceLegacyEditorMenuFiles(): bool
-    {
-        foreach (self::LEGACY_EDITOR_MENU_FILES as $relativePath) {
-            if (! $this->downloadAndReplaceFile(
-                self::PUBLIC_REPOSITORY_RAW_URL.$relativePath,
-                public_path($relativePath),
-                $relativePath
-            )) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function replaceLegacyProvisionEditorMenuItem(): void
@@ -392,8 +334,7 @@ class Update197
     private function removeLegacyClickToCallFiles(): void
     {
         $directory = public_path('app/click_to_call');
-        $removed = false;
-        $removalWarning = false;
+        $removed = app(DialplanTemplateCatalog::class)->removeFromLegacy(['25_clear_sip_auto_answer.xml']) > 0;
 
         if (File::isDirectory($directory)) {
             if (! File::deleteDirectory($directory)) {
@@ -403,25 +344,9 @@ class Update197
             $removed = true;
         }
 
-        $dialplanTemplate = public_path(self::LEGACY_CLICK_TO_CALL_DIALPLAN_TEMPLATE);
-
-        try {
-            if (File::isFile($dialplanTemplate)) {
-                if (File::delete($dialplanTemplate)) {
-                    $removed = true;
-                } else {
-                    $removalWarning = true;
-                    echo "Warning: Unable to remove legacy Click to Call dialplan template: {$dialplanTemplate}\n";
-                }
-            }
-        } catch (Throwable $exception) {
-            $removalWarning = true;
-            echo "Warning: Unable to remove legacy Click to Call dialplan template: {$exception->getMessage()}\n";
-        }
-
         if ($removed) {
             echo "Removed legacy Click to Call application files.\n";
-        } elseif (! $removalWarning) {
+        } else {
             echo "Legacy Click to Call application files were already absent.\n";
         }
     }
@@ -537,10 +462,11 @@ class Update197
         }
     }
 
-    private function downloadAndReplaceFile(string $url, string $filePath, string $fileName): bool
+    private function downloadAndReplaceFile(string $fileName): bool
     {
         try {
-            $response = Http::timeout(30)->get($url);
+            $filePath = public_path($fileName);
+            $response = Http::timeout(30)->get(self::PUBLIC_REPOSITORY_RAW_URL.$fileName);
 
             if ($response->status() === 404 && ! File::exists($filePath)) {
                 echo "Skipping obsolete file {$fileName}: already absent locally.\n";
