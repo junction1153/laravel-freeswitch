@@ -9,14 +9,11 @@ use App\Models\MenuItem;
 use App\Models\Permissions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class Update197
 {
-    private const PUBLIC_REPOSITORY_RAW_URL = 'https://raw.githubusercontent.com/nemerald-voip/fusionpbx/master/';
-
     private const LEGACY_GRANDSTREAM_WAVE_DIRECTORIES = [
         'app/gswave',
         'resources/templates/provision/grandstream/gswave',
@@ -139,10 +136,6 @@ class Update197
     public function apply(): bool
     {
         try {
-            if (! $this->downloadAndReplaceFile('resources/check_auth.php')) {
-                return false;
-            }
-
             $updated = MenuItem::query()
                 ->where('menu_item_link', '/core/menu/menu.php')
                 ->update(['menu_item_link' => '/menus']);
