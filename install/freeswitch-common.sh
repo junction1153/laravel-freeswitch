@@ -332,11 +332,37 @@ fs_dependency_ready() {
     printf '%s %s reused\n' "$package" "$(pkg-config --modversion "$package")" >> "$FS_BACKUP_DIR/dependency-actions.txt"
 }
 
+fs_build_openssl_srtp() {
+    local prefix="$BUILD_DIR/srtp-install"
+    fs_info "Building OpenSSL-backed libSRTP $LIBSRTP_VERSION for FreeSWITCH."
+    fs_clone https://github.com/cisco/libsrtp.git "$LIBSRTP_VERSION" "$BUILD_DIR/libsrtp"
+    (
+        cd "$BUILD_DIR/libsrtp"
+        ./configure --prefix="$prefix" --enable-openssl
+        make -j "$JOBS" libsrtp2.a
+        make install
+    )
+    # FreeSWITCH queries pkg-config directly. Pass the private PIC archive to
+    # ld so libtool embeds it without recording a build path in libfreeswitch.la.
+    # Hide SRTP symbols from modules that load their own version.
+    sed -i 's|^Libs:.*|Libs: -Wl,--whole-archive,${libdir}/libsrtp2.a,--no-whole-archive,--exclude-libs,libsrtp2.a -lcrypto|' \
+        "$prefix/lib/pkgconfig/libsrtp2.pc"
+    export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+}
+
+fs_check_srtp_backend() {
+    # This cipher description comes from libSRTP's OpenSSL implementation
+    # and survives Debian stripping the core library's local symbols.
+    LC_ALL=C grep -aFq 'AES-128 counter mode using openssl' "$1" ||
+        fs_die 'The FreeSWITCH core is missing the OpenSSL SRTP backend. Rebuild FreeSWITCH with the current FS PBX scripts.'
+}
+
 fs_check_libraries() {
-    fs_probe_library sofia-sip-ua 1.13.19 || fs_die 'Sofia-SIP 1.13.19 or newer with working TLS reload support is required.'
+    fs_probe_library sofia-sip-ua "$SOFIA_SIP_MIN_VERSION" || fs_die "Sofia-SIP $SOFIA_SIP_MIN_VERSION or newer with working TLS reload support is required."
     fs_probe_library spandsp 3.1.1 || fs_die 'SpanDSP 3.1.1 or newer with working fax, T.38, and DTMF support is required.'
     pkg-config --atleast-version=10.00 libpcre2-8 || fs_die 'PCRE2 development files are required.'
-    pkg-config --modversion sofia-sip-ua spandsp libpcre2-8 > "$FS_BACKUP_DIR/dependency-versions.txt"
+    pkg-config --atleast-version=2.1.0 libsrtp2 || fs_die 'FreeSWITCH requires libSRTP 2.1.0 or newer.'
+    pkg-config --modversion sofia-sip-ua spandsp libpcre2-8 libsrtp2 > "$FS_BACKUP_DIR/dependency-versions.txt"
 }
 
 fs_publish_dependencies() {
