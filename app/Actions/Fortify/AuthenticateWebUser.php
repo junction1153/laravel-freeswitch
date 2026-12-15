@@ -5,6 +5,7 @@ namespace App\Actions\Fortify;
 use App\Events\TwoFactorEmailChallenged;
 use App\Models\DefaultSettings;
 use App\Services\Auth\PendingLogin;
+use App\Services\Auth\TrustedLoginIp;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Features;
@@ -17,7 +18,15 @@ class AuthenticateWebUser extends RedirectIfTwoFactorAuthenticatable
         PendingLogin::clear($request);
         $user = $this->validateCredentials($request);
 
-        if ($user->hasEnabledTwoFactorAuthentication()) {
+        $authenticator = $user->hasEnabledTwoFactorAuthentication();
+        $email = ! $authenticator && $this->emailChallengeEnabled() && ! $this->remembersDevice($request, $user);
+        if (($authenticator || $email) && app(TrustedLoginIp::class)->allows($request, $user)) {
+            // A network exemption is valid for this session only.
+            $this->guard->login($user, false);
+            return $next($request);
+        }
+
+        if ($authenticator) {
             PendingLogin::start($request, $user, 'authenticator');
             TwoFactorAuthenticationChallenged::dispatch($user);
             return $request->wantsJson()
@@ -25,7 +34,7 @@ class AuthenticateWebUser extends RedirectIfTwoFactorAuthenticatable
                 : redirect()->route('two-factor.login');
         }
 
-        if ($this->emailChallengeEnabled() && ! $this->remembersDevice($request, $user)) {
+        if ($email) {
             PendingLogin::start($request, $user, 'email');
             TwoFactorEmailChallenged::dispatch($user);
             return $request->wantsJson()
